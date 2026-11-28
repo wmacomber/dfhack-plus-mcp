@@ -26,13 +26,17 @@ export const SKILL_LEVELS = [
   'Legendary5',
 ] as const;
 
-const skillTargetSchema = z.object({
+export const skillTargetSchema = z.object({
   skill: z
     .string()
     .regex(/^[A-Z][A-Z0-9_]*$/)
     .describe('canonical uppercase df.job_skill token, e.g. MASONRY or CARVE_STONE'),
   level: z.enum(SKILL_LEVELS).describe('target df.skill_rating enum name'),
 });
+
+export const skillModeSchema = z
+  .enum(['exact', 'at_least'])
+  .describe('exact may raise or lower; at_least only raises below-target ratings');
 
 export interface SkillTarget {
   skill: string;
@@ -71,9 +75,7 @@ export const setUnitSkillsDef = defineActuator<SetUnitSkillsArgs>({
       .int()
       .nonnegative()
       .describe('fort citizen unit id from find_unit or citizen'),
-    mode: z
-      .enum(['exact', 'at_least'])
-      .describe('exact may raise or lower; at_least only raises below-target ratings'),
+    mode: skillModeSchema,
     skills: z
       .array(skillTargetSchema)
       .min(1)

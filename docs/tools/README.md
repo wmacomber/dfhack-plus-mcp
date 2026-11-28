@@ -2,13 +2,13 @@
 tags: [dfhack-mcp/tool, index]
 ---
 
-# Tool Index — dfhack-mcp
+# Tool Index — dfhack-plus-mcp
 
-One note per MCP tool (53 tools: 37 sensors, 2 reference, 2 gated snapshot reads, 10 gated actuators, 1 gated command runner, 1 dev), tracking `src/tools/registry.ts`. Each note carries frontmatter (`tool` / `tier` / `gated` / `source` / `lua`), parameters from the zod schema, the real return shape from the Lua query, and a trimmed example from the frozen-fixture goldens where one exists.
+One note per MCP tool (56 tools: 38 sensors, 2 reference, 2 gated snapshot reads, 12 gated actuators, 1 gated command runner, 1 dev), tracking `src/tools/registry.ts`. Each note carries frontmatter (`tool` / `tier` / `gated` / `source` / `lua`), parameters from the zod schema, the real return shape from the Lua query, and a trimmed example from the frozen-fixture goldens where one exists.
 
 Doctrine reminder: every tool is **facts-only** — it senses and reports; judgment stays with the AI client. Actuators are gated behind `DFHACK_MCP_ACTUATORS` and follow the §A0 preview/confirm contract; `dfhack_command_run` is gated separately behind `DFHACK_MCP_COMMANDS`; `run_lua` is dev-gated behind `DFHACK_MCP_DEV`; the two snapshot reads are gated behind `DFHACK_MCP_SNAPSHOT`.
 
-## Sensors (37)
+## Sensors (38)
 
 *Fort & dwarves*
 - [game_state](game_state.md) — versions, mode, pause, clock and world/fort identity; works with no fort loaded
@@ -17,6 +17,7 @@ Doctrine reminder: every tool is **facts-only** — it senses and reports; judgm
 - [citizen](citizen.md) — deep dossier on one dwarf
 - [unit_appearance](unit_appearance.md) — the portrait read: features, styling, colors, marks, kit
 - [find_unit](find_unit.md) — name/profession search → unit ids
+- [list_citizens](list_citizens.md) — paginated live citizen roster
 - [unmet_needs](unmet_needs.md) — need fulfillment across the fort
 - [moods](moods.md) — strange moods and their countdowns
 - [injuries_and_health](injuries_and_health.md) — wounded, diagnoses, healthcare flow
@@ -69,12 +70,13 @@ these two land with [#148](https://github.com/alexanderolvera/dfhack-mcp/issues/
 - [game_data](game_data.md) — this world's raws: six dossier kinds (creature/material/plant/reaction/item/building)
 - [dfhack_command_list](dfhack_command_list.md) — every DFHack command (`ls`) with one-line help and tags
 
-## Actuators (10, gated)
+## Actuators (12, gated)
 
 - [work_order_create](work_order_create.md) / [work_order_cancel](work_order_cancel.md) — manager work orders
 - [blueprint_apply](blueprint_apply.md) / [blueprint_undo](blueprint_undo.md) — quickfort-style dig blueprints
 - [assign_work_detail](assign_work_detail.md) — put a dwarf on/off a work detail
 - [set_unit_skills](set_unit_skills.md) — set several nominal skill ratings on one citizen
+- [set_citizen_skills](set_citizen_skills.md) / [restore_citizen_skills](restore_citizen_skills.md) — bulk nominal ratings and reversal across citizens
 - [civilian_alert](civilian_alert.md) — toggle a burrow in/out of the civilian-alert safety set
 - [pull_lever](pull_lever.md) — queue a pull job on a named lever
 - [squad_orders](squad_orders.md) — order a squad to move / kill / cancel
@@ -95,6 +97,7 @@ Typical client flows these notes cross-link:
 - Threat triage: [threats](threats.md) → [game_data](game_data.md) → [defenses](defenses.md) / [military](military.md)
 - Emergency response: [threats](threats.md) → [burrows](burrows.md) → [civilian_alert](civilian_alert.md); [mechanisms](mechanisms.md) → [pull_lever](pull_lever.md); [military](military.md) → [squad_orders](squad_orders.md)
 - Production: [stocks](stocks.md) → [work_order_list](work_order_list.md) → [work_order_create](work_order_create.md)
-- Labor: [jobs_and_labor](jobs_and_labor.md) → [work_details](work_details.md) → [assign_work_detail](assign_work_detail.md); [find_unit](find_unit.md) → [set_unit_skills](set_unit_skills.md)
+- Labor: [jobs_and_labor](jobs_and_labor.md) → [work_details](work_details.md) → [assign_work_detail](assign_work_detail.md)
+- Skills: [find_unit](find_unit.md) → [set_unit_skills](set_unit_skills.md) for one citizen. [list_citizens](list_citizens.md) → [set_citizen_skills](set_citizen_skills.md) for a selected group. Whole-fort changes use the bulk actuator directly.
 - Digging: [map_overview](map_overview.md) → [tile_region](tile_region.md) / [geology](geology.md) / [fluids](fluids.md) → [blueprint_library](blueprint_library.md) → [blueprint_apply](blueprint_apply.md)
 - Before a risky change: [game_save](game_save.md) → the actuator in question

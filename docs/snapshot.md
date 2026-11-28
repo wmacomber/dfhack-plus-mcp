@@ -447,7 +447,7 @@ The server starts the walkers on first use, so autostart is optional — it only
 first call's warm-up wait. The script must be on DFHack's path first:
 
 ```
-script-paths add /path/to/dfhack-mcp/src/dfhack-queries
+script-paths add /path/to/dfhack-plus-mcp/src/dfhack-queries
 mcp_snapshot autostart
 ```
 

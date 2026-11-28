@@ -114,3 +114,22 @@ test('set_unit_skills schema accepts a canonical batch and rejects malformed tar
     'Legendary5',
   ]);
 });
+
+test('bulk skill tools require unique targets and explicit skip opt-in', () => {
+  const set = ALL_TOOLS.find((tool) => tool.name === 'set_citizen_skills').shape;
+  const restore = ALL_TOOLS.find((tool) => tool.name === 'restore_citizen_skills').shape;
+  const skills = [{ skill: 'SWIMMING', level: 'Proficient' }];
+  assert.deepEqual(set.target.parse({ kind: 'unit_ids', unit_ids: ['42', 43] }), {
+    kind: 'unit_ids',
+    unit_ids: [42, 43],
+  });
+  assert.equal(set.target.safeParse({ kind: 'unit_ids', unit_ids: [42, '42'] }).success, false);
+  assert.equal(set.target.safeParse({ kind: 'unit_ids', unit_ids: [false] }).success, false);
+  assert.equal(set.target.safeParse({ kind: 'all_citizens', unit_ids: [42] }).success, false);
+  assert.equal(set.skip_blocked.parse(undefined), false);
+  assert.equal(set.skills.safeParse([...skills, ...skills]).success, false);
+  const unit = { unit_id: 42, skills };
+  assert.deepEqual(restore.units.parse([unit]), [unit]);
+  assert.equal(restore.units.safeParse([unit, unit]).success, false);
+  assert.equal(restore.fort_key.safeParse('').success, false);
+});

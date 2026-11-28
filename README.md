@@ -1,6 +1,7 @@
-# dfhack-mcp
+# dfhack-plus-mcp
 
-An [MCP](https://modelcontextprotocol.io) server that gives an AI client live
+A fork of [dfhack-mcp](https://github.com/alexanderolvera/dfhack-mcp), an
+[MCP](https://modelcontextprotocol.io) server that gives an AI client live
 access to **Dwarf Fortress** through [DFHack](https://dfhack.org). It is an
 access layer: it reports what is true in the running game and executes exactly
 what it is asked, and it leaves deciding what matters, and what to do about it,
@@ -8,9 +9,9 @@ to the client. Point Claude (or any MCP client) at it and ask _"how's my fort
 doing?"_. The client reads happiness, threats, stocks, jobs, health and defenses
 straight from the game and does the reasoning itself.
 
-**Read-only by default.** The 39 sensor and reference tools only observe the
+**Read-only by default.** The 40 sensor and reference tools only observe the
 game. A handful of **actuators** that _change_ the fort — queue manager orders,
-apply quickfort blueprints, assign labor, sound the civilian alert, pull a lever —
+apply quickfort blueprints, assign labor, change citizen skills, and pull levers —
 ship behind an explicit opt-in and stay hidden until you enable them (see
 [Taking action](#taking-action-actuators)).
 
@@ -33,39 +34,34 @@ output, caveats — in [docs/tools](docs/tools/README.md).
 
 ## Quick start
 
-The package is published to npm and ships a **prebuilt bundle** — there is
-nothing to build. Point your MCP client at it with `npx`:
+Clone the fork and install its dependencies with Node 24 or later.
+
+```sh
+git clone https://github.com/wmacomber/dfhack-plus-mcp.git
+cd dfhack-plus-mcp
+npm ci
+```
+
+Set the server entry in your MCP client. Replace the example path with the
+absolute path to your checkout.
 
 ```json
 {
   "mcpServers": {
-    "dfhack": {
-      "command": "npx",
-      "args": ["-y", "dfhack-mcp"]
+    "dfhack-plus-mcp": {
+      "command": "node",
+      "args": ["/absolute/path/to/dfhack-plus-mcp/src/index.ts"]
     }
   }
 }
 ```
 
-That's it for Claude Desktop / Claude Code / any stdio MCP client. `npx -y
-dfhack-mcp` fetches and runs the latest release; its runtime dependencies — the
-MCP SDK, `zod`, and the
-[`dfhack-remote-node`](https://www.npmjs.com/package/dfhack-remote-node) RPC
-transport — are pulled from npm automatically.
+On Windows, an absolute path can use forward slashes, for example
+`C:/code/dfhack-plus-mcp/src/index.ts`. Load a fort and ask your agent how it is
+doing.
 
-Clients that browse the [official MCP Registry](https://registry.modelcontextprotocol.io)
-can find this server there as **`io.github.alexanderolvera/dfhack-mcp`**; the
-listing is generated from [`server.json`](server.json) and points at the same npm
-package, so either route installs the identical build.
-
-Then just have your fort running (next section) and ask your agent something like
-_"check on my fort and flag anything urgent."_
-
-Prefer a pinned global install?
-
-```sh
-npm install -g dfhack-mcp     # then set "command": "dfhack-mcp", "args": []
-```
+The `dfhack-mcp` npm package and `io.github.alexanderolvera/dfhack-mcp` MCP
+Registry entry refer to upstream.
 
 ## Requirements
 
@@ -75,8 +71,7 @@ npm install -g dfhack-mcp     # then set "command": "dfhack-mcp", "args": []
   runs with DFHack — no config file to edit. (The `allow_remote` setting only
   governs connections from _other_ machines and can stay `false`; a local MCP
   server reaches it either way.) Point elsewhere with `DFHACK_HOST` / `DFHACK_PORT`.
-- **Node 20+** to run the published package. (Node 24+ only if you develop from
-  source — see [Development](#development).)
+- **Node 24+** to run the fork from source. The built bundle supports Node 20+.
 
 ## What you can ask it
 
@@ -87,7 +82,11 @@ what it has to work with.
 
 Each reports on the loaded fort, except `game_state()`, which works at any screen.
 
-**Fog of war is on by default.** Undiscovered tiles, the units standing on them and undiscovered caverns never appear. What a player may see past that is the client's call, so every fog-gated tool takes the same optional `reveal_hidden: true` to bypass it, and every response from one reports `fog_of_war: "applied" | "bypassed"`. The fog-gated tools are `defenses`, `environment`, `fluids`, `fort_health`, `fort_status`, `geology`, `historical_figure`, `livestock_and_pastures`, `map_overview`, `military`, `rooms_and_zones`, `threats`, `tile_region` and `unit_appearance`. A bypassed full-map scan (`fluids`, `geology`) reads every tile, so it takes longer; raise `DFHACK_MCP_TIMEOUT_MS` on a large map. See [CONTRIBUTING's fog-of-war section](CONTRIBUTING.md#fog-of-war-the-reveal_hidden-opt-in).
+**Fog of war is on by default.** Tools that expose `reveal_hidden` can opt out
+with `reveal_hidden: true` and report the mode in `fog_of_war`. The citizen roster
+and bulk skill tools always apply fog of war. A bypassed full-map scan in
+`fluids` or `geology` reads every tile and can take longer on a large map.
+See [the fog-of-war contract](CONTRIBUTING.md#shared-internals-fog-of-war-safety).
 
 - **`game_state()`** — DFHack and DF versions, game mode (title/fortress/adventure/other), whether a world and map are loaded, paused, the raw clock (`year`, `year_tick`, formatted date), and the world/fort identity. The one tool that works with no fort loaded; cheap enough to poll.
 - **`fort_status(reveal_hidden?)`** — name, date/season, identity (world, save folder, site, civ), population, wealth, happiness breakdown, recent deaths, hostiles on map.
@@ -106,6 +105,7 @@ Each reports on the loaded fort, except `game_state()`, which works at any scree
 - **`trade()`** — the caravan lifecycle and trade depot: depot existence/completeness and wagon-accessibility, caravans present and their state, broker assignment/presence, and the count and approximate value of goods staged in the depot.
 - **`environment(reveal_hidden?)`** — ambient conditions right now: season and weather, surface temperature and whether exposed water is frozen, the embark's biome alignment (evil/good/reanimating), and — for each cavern the fort has **already breached** — whether it is open or sealed.
 - **`find_unit(query)`** — look up citizens by name fragment or profession; a compact dossier per match (profession, age, stress, job, squad, health flags). Chain into `citizen` for depth.
+- **`list_citizens(limit?, cursor?)`** — live roster of visible fort citizens in unit-ID order, with names and current-soul presence. Follow `next_cursor` to page.
 - **`citizen(unit_id)`** — the full character sheet for one dwarf: social graph (spouse/parents/children/friends/grudges, each with a `unit_id` you can walk), worshipped deities, notable personality extremes, skills of note, likes/detests, and recent thoughts tied to current stress.
 - **`unit_appearance(unit_id, reveal_hidden?)`** — the portrait read for one unit: DF's appearance modifiers (eyes, nose, hair length, build, ...) as raw values with their description band, hair/beard styling, hair/skin/eye colors as DF names them (including age graying), missing parts and scars, and everything worn or wielded with material, quality, wear, dye, and decorations.
 - **`site_history()`** — the fort's entry in the world saga: founding, the fort name in Dwarven + English with etymology, prior sieges/battles at the site, and notable figures who died here.
@@ -148,9 +148,9 @@ appear in the tool list; leave it unset and the server is strictly read-only.
 ```json
 {
   "mcpServers": {
-    "dfhack": {
-      "command": "npx",
-      "args": ["-y", "dfhack-mcp"],
+    "dfhack-plus-mcp": {
+      "command": "node",
+      "args": ["/absolute/path/to/dfhack-plus-mcp/src/index.ts"],
       "env": { "DFHACK_MCP_ACTUATORS": "1" }
     }
   }
@@ -167,9 +167,8 @@ a change is never a surprise:
    malformed blueprint), the preview reports why and **no token is issued**.
 2. **Apply.** The agent calls again with the same arguments plus that token. The
    server re-checks that _the thing being acted on_ hasn't changed since the
-   preview; if it has, the token is void and the agent re-previews. On success it
-   gets an `undo` handle and a `readback` from the matching sensor confirming the
-   change.
+   preview. Changed targets require a fresh preview. Apply returns `readback`
+   and, where reversal is available, an `undo` handle.
 
 Tokens are single-use and target-scoped: an unrelated change elsewhere in the
 fort does not void them, but a change to the target does. Each actuator names its
@@ -188,10 +187,21 @@ own reversal path.
 
 **Labor via work details**
 
-Skill rating is separate from work-detail membership. `set_unit_skills(unit_id, mode, skills)` changes several nominal ratings on one citizen in one confirmed batch. `exact` raises or lowers; `at_least` only raises below-target skills. Returned undo arguments restore prior ratings, but reversal is marked unfaithful when a skill was absent beforehand because Dabbling does not remove its record.
-
 - **`work_details()`** — _read-only, always available._ Every work detail (the game's labor groups): name, mode, the labor tokens it enables, and its assigned citizens (id-sorted, capped at 200 with the full `member_count`).
 - **`assign_work_detail(unit_id, detail, enabled)`** — add or remove one citizen to/from one detail. The preview reports `currently_member`, `resulting_members_count`, and `only_member`; an already-satisfied request previews as a no-op. Reversal: the same call with `enabled` inverted.
+
+**Citizen skill ratings**
+
+- **`set_unit_skills(unit_id, mode, skills)`** — change one citizen's nominal skill ratings.
+- **`set_citizen_skills(target, mode, skills, skip_blocked?)`** — target all live citizens with `{kind: "all_citizens"}` or choose roster IDs with `{kind: "unit_ids", unit_ids: [...]}`. One preview and one confirmation cover the batch. Blocked citizens prevent apply by default.
+- **`restore_citizen_skills(fort_key, units)`** — replay a bulk apply's `undo.args` to preview and confirm the prior ratings in the original fort. A skill created by the original write can return to Dabbling. Its record remains present.
+
+Use `exact` for “make all dwarves Legendary miners.” It can lower higher
+ratings. Use `at_least` for “make all dwarves at least Proficient swimmers.”
+It preserves higher ratings. The server verifies eligible targets on apply.
+Skill changes affect nominal ratings. Work assignments use
+`assign_work_detail`. The [Game Master skills](skills/dfhack/README.md) cover
+both prompts with the actuator gate enabled.
 
 **Emergency response**
 
@@ -231,6 +241,7 @@ All optional, set in your MCP client's `env` for the server:
 | `DFHACK_MCP_ACTUATORS` | _(unset)_   | Set to `1` to expose the write actuators (off = strictly read-only).                                                    |
 | `DFHACK_MCP_COMMANDS`  | _(unset)_   | Set to `1` to expose `dfhack_command_run`, which runs an allowlist of DFHack's own commands (separate from the actuator gate). |
 | `DFHACK_MCP_DEV`       | _(unset)_   | Set to `1` to expose `run_lua`, a raw DFHack Lua escape hatch (reads **and writes** game state; for tool authors only). |
+| `DFHACK_MCP_SNAPSHOT`  | _(unset)_   | Set to `1` to enable snapshot reads. See [snapshot configuration](docs/snapshot.md#environment). |
 | `DFHACK_MCP_QUERY_DIR` | `src/dfhack-queries/` (dev) / `dist/dfhack-queries/` (bundled) | Overrides the directory from which the MCP query scripts are loaded. |
 | `DFHACK_MCP_TIMEOUT_MS` | `30000`   | Per-call deadline, in milliseconds, for each DFHack RPC call. A call that misses it returns `TIMEOUT`, resets the connection, and is never retried. |
 
@@ -254,10 +265,10 @@ matching message text:
 | `TIMEOUT`          | DFHack accepted the call but did not answer within `DFHACK_MCP_TIMEOUT_MS`. The call is not retried, so it may have partly run. |
 | `SCRIPT_ERROR`     | The query script or DFHack command ran and failed.                                            |
 
-`NOT_CONNECTED`, `TIMEOUT`, `SCRIPT_ERROR` and the actuators' `INVALID_ARGUMENT`
-come back as MCP tool errors (`isError: true`). The others (the no-fort guard, a
-missing id) are ordinary tool output. Arguments that fail a tool's input schema
-are rejected by the MCP SDK before the tool runs, as plain text with no `code`.
+Thrown errors use MCP's `isError: true`. Tools can also return coded errors as
+ordinary output. For example, a bulk skill write can return `SCRIPT_ERROR`
+with partial changes, readback, and restore arguments. The MCP SDK handles
+input schema errors before the tool runs.
 
 ## Troubleshooting
 
@@ -270,6 +281,9 @@ are rejected by the MCP SDK before the tool runs, as plain text with no `code`.
 - **An error about not reaching DFHack** — Dwarf Fortress isn't running with
   DFHack, or the RPC port differs. Confirm DF is up with DFHack and that
   `DFHACK_HOST` / `DFHACK_PORT` match (defaults `127.0.0.1:5000`).
+- **`In RPC server: I/O error in receive header.` after client shutdown** — the
+  verifier can trigger this message as its connection closes. See the
+  [RPC setup notes](CONTRIBUTING.md#environment).
 - **The tools don't show up in your client** — restart the MCP client so it
   relaunches the server; a running server won't pick up a config change.
 - **The write tools are missing** — that's the default. Set
@@ -282,23 +296,11 @@ are rejected by the MCP SDK before the tool runs, as plain text with no `code`.
 
 ## Development
 
-To hack on the server itself, clone and run the TypeScript entry directly (Node
-24+ — it runs the sources via type-stripping, no build step):
+After the [quick start](#quick-start), run `npm run verify:t0` for the MCP
+contract check or `npm run build` to generate `dist/index.js`.
 
-```sh
-git clone https://github.com/alexanderolvera/dfhack-mcp.git
-cd dfhack-mcp
-npm install        # or: npm run bootstrap  (installs + runs the T0 contract check)
-node src/index.ts
-```
-
-Point an MCP client at the checkout with `"command": "node", "args":
-["/absolute/path/to/dfhack-mcp/src/index.ts"]`.
-
-All version-fragile DFHack field access lives in **real `.lua` scripts** under
-`src/dfhack-queries/` (one per tool), invoked by name with native argv — so a
-DF/DFHack version bump is a localized fix and query parameters are injection-safe
-by construction. Each tool is a thin TypeScript wrapper in `src/tools/`.
+Version-specific DFHack field access lives in `src/dfhack-queries/`. Thin
+TypeScript wrappers in `src/tools/` invoke those Lua scripts with native argv.
 
 **Facts, not advice.** Tools _sense_ — they return what is true about the fort and
 the world, the way a player reads a screen. They do not say what to build or how

@@ -5,6 +5,7 @@ import { blueprintLibraryDef } from './blueprintLibrary.ts';
 import { burrowsDef, civilianAlertDef } from './burrows.ts';
 import { chronicleDef } from './chronicle.ts';
 import { citizenDef } from './citizen.ts';
+import { restoreCitizenSkillsDef, setCitizenSkillsDef } from './citizenSkills.ts';
 import { defensesDef } from './defenses.ts';
 import { dfhackCommandListDef, dfhackCommandRunDef } from './dfhackCommand.ts';
 import { environmentDef } from './environment.ts';
@@ -23,6 +24,7 @@ import { historicalFigureDef } from './historicalFigure.ts';
 import { injuriesAndHealthDef } from './injuriesAndHealth.ts';
 import { jobsAndLaborDef } from './jobsAndLabor.ts';
 import { livestockAndPasturesDef } from './livestockAndPastures.ts';
+import { listCitizensDef } from './listCitizens.ts';
 import { mandatesAndJusticeDef } from './mandatesAndJustice.ts';
 import { mapOverviewDef } from './mapOverview.ts';
 import { mechanismsDef, pullLeverDef } from './mechanisms.ts';
@@ -72,6 +74,7 @@ export const ALL_TOOLS: ToolDef[] = [
   historicalFigureDef,
   injuriesAndHealthDef,
   jobsAndLaborDef,
+  listCitizensDef,
   livestockAndPasturesDef,
   mandatesAndJusticeDef,
   mapOverviewDef,
@@ -81,8 +84,10 @@ export const ALL_TOOLS: ToolDef[] = [
   noblesAndAdministratorsDef,
   petitionsDef,
   pullLeverDef,
+  restoreCitizenSkillsDef,
   roomsAndZonesDef,
   runLuaDef,
+  setCitizenSkillsDef,
   setUnitSkillsDef,
   siteHistoryDef,
   snapshotQueryDef,

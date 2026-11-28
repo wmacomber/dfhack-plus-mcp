@@ -33,6 +33,12 @@ what to read instead.
 
 ### Added
 
+- **Citizen skill tools in dfhack-plus-mcp.** `list_citizens` pages through the
+  visible live roster. `set_unit_skills` sets one citizen's nominal ratings.
+  `set_citizen_skills` sets ratings for the fort or selected IDs in one
+  confirmed operation. `restore_citizen_skills` replays prior ratings in bulk.
+  The Game Master skills cover these workflows.
+
 - **The read-source contract.** Every response that can come from either path now
   reports `source: "snapshot" | "live"` — the path that actually served it — and a
   snapshot read also reports `snapshot.<walker>.{seq, age_ms, captured}`: the

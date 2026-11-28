@@ -126,6 +126,15 @@ const TOOL_ARGS = {
     mode: 'exact',
     skills: [{ skill: 'MASONRY', level: 'Legendary' }],
   },
+  set_citizen_skills: {
+    target: { kind: 'all_citizens' },
+    mode: 'at_least',
+    skills: [{ skill: 'SWIMMING', level: 'Proficient' }],
+  },
+  restore_citizen_skills: {
+    fort_key: 'placeholder',
+    units: [{ unit_id: 0, skills: [{ skill: 'MASONRY', level: 'Legendary' }] }],
+  },
 };
 
 // Tools whose committed golden is captured with NO args even though they carry a
@@ -181,6 +190,8 @@ const NO_GOLDEN = new Set([
   'assign_work_detail',
   'civilian_alert',
   'pull_lever',
+  'restore_citizen_skills',
+  'set_citizen_skills',
   'set_unit_skills',
   'squad_orders',
 ]);
@@ -315,6 +326,19 @@ async function resolveLiveArgs(client) {
   // citizen(unit_id) <- find_unit's first match (find_unit now emits unit_id).
   const fu = await callJson(client, 'find_unit');
   const liveId = fu.data?.matches?.[0]?.unit_id;
+  const bulk = (await callJson(client, 'set_citizen_skills')).data;
+  const bulkExample = bulk.preview?.examples?.[0];
+  if (bulk.preview?.fort_key && (bulkExample || liveId != null)) {
+    TOOL_ARGS.restore_citizen_skills = {
+      fort_key: bulk.preview.fort_key,
+      units: [
+        {
+          unit_id: bulkExample?.unit_id ?? liveId,
+          skills: [{ skill: bulkExample?.skill ?? 'SWIMMING', level: bulkExample?.current.level ?? 'Dabbling' }],
+        },
+      ],
+    };
+  }
   if (liveId != null) TOOL_ARGS.citizen = { unit_id: String(liveId) };
   if (liveId != null) TOOL_ARGS.unit_appearance = { unit_id: String(liveId) };
   if (liveId != null) {
@@ -579,6 +603,7 @@ async function tier2(client) {
   await workOrderActuatorChecks(client); // live create+cancel round trip; restores the fixture
   await assignWorkDetailActuatorChecks(client); // live add+remove round trip; restores the fixture
   await setUnitSkillsActuatorChecks(client);
+  await citizenSkillsActuatorChecks(client);
 }
 
 // Call every tool in `names` once and return a { name -> payload } map. Used by
@@ -1121,6 +1146,117 @@ async function setUnitSkillsActuatorChecks(client) {
   }
 }
 
+async function citizenSkillsActuatorChecks(client) {
+  console.log('\ncitizen skill bulk surface (apply, stale token, skips, restore)');
+  const read = async (tool, args) => (await callJson(client, tool, args)).data;
+  const roster = await read('list_citizens', { limit: 16 });
+  const candidates = [];
+  for (const row of roster.citizens ?? []) {
+    if (!row.has_soul) continue;
+    const citizen = await read('citizen', { unit_id: row.unit_id });
+    const skills = (citizen.skills ?? []).filter(
+      ({ rating }) => isInt(rating) && rating >= 0 && rating <= 20
+    );
+    for (const { skill, rating } of skills) {
+      candidates.push({
+        unit_id: row.unit_id,
+        skill: skill.toUpperCase().replaceAll(' ', '_'),
+        rating,
+      });
+    }
+  }
+
+  let pair;
+  for (const first of candidates) {
+    const second = candidates.find(
+      (row) =>
+        row.unit_id !== first.unit_id && row.skill === first.skill && row.rating !== first.rating
+    );
+    if (second) {
+      pair = [first, second];
+      break;
+    }
+  }
+  if (!pair) {
+    console.log('  skipped: no visible pair with different ratings in the same recorded skill');
+    return;
+  }
+
+  const tool = 'set_citizen_skills';
+  const skill = pair[0].skill;
+  const unitIds = pair.map(({ unit_id }) => unit_id);
+  const rating = [0, 1, 2].find((value) => pair.every((row) => row.rating !== value));
+  const skills = [{ skill, level: SKILL_LEVEL_NAMES[rating] }];
+  const args = { target: { kind: 'unit_ids', unit_ids: unitIds }, mode: 'exact', skills };
+  const mixed = { ...args, target: { kind: 'unit_ids', unit_ids: [...unitIds, 2147483647] } };
+  const blocked = await read(tool, mixed);
+  const skipped = await read(tool, { ...mixed, skip_blocked: true });
+  if (
+    !blocked.confirm_token &&
+    blocked.preview?.blocked_count === 1 &&
+    skipped.confirm_token &&
+    skipped.preview?.skipped === 1 &&
+    skipped.preview.eligible === 2
+  )
+    ok('invalid citizen blocks by default and can be explicitly skipped');
+  else fail('bulk blocked and skip previews did not match their targets');
+
+  const all = await read(tool, {
+    target: { kind: 'all_citizens' },
+    mode: 'at_least',
+    skills: [{ skill, level: 'Dabbling' }],
+    skip_blocked: true,
+  });
+  if (all.preview?.targeted >= roster.total && all.would_be_noop === true)
+    ok('whole-fort minimum preview preserves existing higher ratings');
+  else fail('whole-fort minimum preview did not preserve higher ratings');
+
+  const skipArgs = { ...mixed, skip_blocked: true };
+  const stale = await read(tool, skipArgs);
+  const forward = await previewThenApply(client, tool, skipArgs);
+  const applied = forward.applied;
+  if (!applied) {
+    fail('bulk skill preview did not return a token for the selected pair');
+    return;
+  }
+  const undo = applied.undo;
+  try {
+    if (
+      applied.applied === true &&
+      applied.changes?.units === 2 &&
+      applied.readback?.verified === 2 &&
+      applied.readback.skipped === 1 &&
+      applied.readback.examples.every((row) => row.current.rating === rating) &&
+      undo?.faithful === true
+    )
+      ok('bulk exact applied one rating to both citizens and verified both');
+    else fail(`bulk skill apply: ${JSON.stringify(applied).slice(0, 280)}`);
+    const staleResult = await read(tool, { ...skipArgs, confirm_token: stale.confirm_token });
+    const reused = await read(tool, { ...skipArgs, confirm_token: forward.preview.confirm_token });
+    if (staleResult.code === 'INVALID_ARGUMENT' && reused.code === 'INVALID_ARGUMENT')
+      ok('changed targets invalidate preview and used tokens cannot be reused');
+    else fail('bulk skill token accepted after target drift or reuse');
+  } finally {
+    const restored = undo && (await previewThenApply(client, undo.tool, undo.args)).applied;
+    const before = new Map(
+      forward.preview.preview?.examples.map((row) => [row.unit_id, row.current])
+    );
+    const facts = restored?.readback?.examples ?? [];
+    if (
+      restored?.applied === true &&
+      facts.length === 2 &&
+      facts.every(
+        (row) =>
+          row.current.rating === before.get(row.unit_id)?.rating &&
+          row.current.experience === before.get(row.unit_id)?.experience
+      )
+    )
+      ok('one restore recovered both prior ratings and preserved XP');
+    else
+      fail(`bulk restore failed; fixture may be dirty: ${JSON.stringify(restored)?.slice(0, 280)}`);
+  }
+}
+
 // --- blueprint library-reference surface (LIVE, dry-run only) ---------------
 // blueprint_apply's second source: a path/label from blueprint_library() instead
 // of an inline CSV (#88). Every check here is a no-token dry-run, so unlike
@@ -1230,6 +1366,7 @@ async function invariantsMode(client) {
   await workOrderActuatorChecks(client);
   await assignWorkDetailActuatorChecks(client);
   await setUnitSkillsActuatorChecks(client);
+  await citizenSkillsActuatorChecks(client);
   await blueprintLibraryRefChecks(client);
 }
 

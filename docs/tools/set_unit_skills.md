@@ -67,6 +67,8 @@ Apply returns changed rows, requested-skill readback, and `undo`:
 
 ## Related
 
+- [set_citizen_skills](set_citizen_skills.md) - apply shared ratings across all citizens or selected roster IDs.
+
 - [find_unit](find_unit.md) - resolve player-facing name to citizen ID.
 - [citizen](citizen.md) - read broader citizen dossier and notable skills.
 - [assign_work_detail](assign_work_detail.md) - separate labor-assignment operation.

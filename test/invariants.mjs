@@ -53,6 +53,47 @@ const threatTileProbes = Object.fromEntries(
 
 export const INVARIANTS = [
   {
+    name: 'citizen_roster_pagination',
+    tools: ['list_citizens', 'fort_status'],
+    desc: 'live roster is ordered, bounded, and pages advance past the cursor',
+    probes: {
+      first: { tool: 'list_citizens', args: () => ({ limit: 1 }) },
+      next: {
+        tool: 'list_citizens',
+        args: (p) =>
+          p.probes.first?.next_cursor === undefined
+            ? null
+            : { limit: 1, cursor: p.probes.first.next_cursor },
+      },
+    },
+    check(p) {
+      const out = [];
+      const { citizens, total, next_cursor } = p.list_citizens;
+      if (total > p.fort_status.population)
+        out.push('visible citizen total exceeds the fort population');
+      if (
+        citizens.length !== Math.min(total, 100) ||
+        citizens.some(
+          (row, i) =>
+            !isInt(row.unit_id) ||
+            typeof row.has_soul !== 'boolean' ||
+            (i > 0 && row.unit_id <= citizens[i - 1].unit_id)
+        )
+      )
+        out.push('roster is out of order or has an invalid size or citizen row');
+      if (
+        total > citizens.length
+          ? next_cursor !== citizens.at(-1)?.unit_id
+          : next_cursor !== undefined
+      )
+        out.push('roster cursor does not identify the last row of a truncated page');
+      const { first, next } = p.probes;
+      if (first?.next_cursor !== undefined && !(next?.citizens?.[0]?.unit_id > first.next_cursor))
+        out.push('second page did not advance beyond first-page cursor');
+      return out;
+    },
+  },
+  {
     name: 'population_consistency',
     tools: ['fort_status', 'injuries_and_health', 'stocks'],
     desc: 'every tool that counts citizens agrees (all derive from getCitizens(true))',
