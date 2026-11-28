@@ -6,3 +6,5 @@ dist/
 .idea/
 .vscode/
 .spike-probes/
+.ai/
+.local/

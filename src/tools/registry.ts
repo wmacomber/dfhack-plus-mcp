@@ -32,6 +32,7 @@ import { noblesAndAdministratorsDef } from './noblesAndAdministrators.ts';
 import { petitionsDef } from './petitions.ts';
 import { roomsAndZonesDef } from './roomsAndZones.ts';
 import { runLuaDef } from './runLua.ts';
+import { setUnitSkillsDef } from './unitSkills.ts';
 import { siteHistoryDef } from './siteHistory.ts';
 import { squadOrdersDef } from './squadOrders.ts';
 import { stockpilesDef } from './stockpiles.ts';
@@ -82,6 +83,7 @@ export const ALL_TOOLS: ToolDef[] = [
   pullLeverDef,
   roomsAndZonesDef,
   runLuaDef,
+  setUnitSkillsDef,
   siteHistoryDef,
   snapshotQueryDef,
   squadOrdersDef,

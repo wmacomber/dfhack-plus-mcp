@@ -48,6 +48,7 @@ if (tier !== 0 || invariantsOnly) {
 // Derived from the same registry + gate predicate the server uses (docs/VERIFY.md).
 // Used by T1/T2/invariants; T0 derives its own per-gate-state sets (see tier0()).
 const { ALL_TOOLS } = await import('../src/tools/registry.ts');
+const { SKILL_LEVELS: SKILL_LEVEL_NAMES } = await import('../src/tools/unitSkills.ts');
 const { isGatedOff } = await import('../src/register.ts');
 const { ERROR_CODES } = await import('../src/errors.ts');
 const EXPECTED = {
@@ -120,6 +121,11 @@ const TOOL_ARGS = {
   // fills a real squad id from military(); the static placeholder keeps T0
   // well-formed and reaches the no-fort guard.
   squad_orders: { squad_id: 0, order: 'cancel' },
+  set_unit_skills: {
+    unit_id: 0,
+    mode: 'exact',
+    skills: [{ skill: 'MASONRY', level: 'Legendary' }],
+  },
 };
 
 // Tools whose committed golden is captured with NO args even though they carry a
@@ -175,6 +181,7 @@ const NO_GOLDEN = new Set([
   'assign_work_detail',
   'civilian_alert',
   'pull_lever',
+  'set_unit_skills',
   'squad_orders',
 ]);
 
@@ -310,6 +317,13 @@ async function resolveLiveArgs(client) {
   const liveId = fu.data?.matches?.[0]?.unit_id;
   if (liveId != null) TOOL_ARGS.citizen = { unit_id: String(liveId) };
   if (liveId != null) TOOL_ARGS.unit_appearance = { unit_id: String(liveId) };
+  if (liveId != null) {
+    TOOL_ARGS.set_unit_skills = {
+      unit_id: liveId,
+      mode: 'exact',
+      skills: [{ skill: 'MASONRY', level: 'Legendary' }],
+    };
+  }
   // work_order_cancel(order_id) <- work_order_list's first active order, so the
   // cancel DRY-RUN previews a real order (still never applied — no confirm_token).
   const wol = await callJson(client, 'work_order_list');
@@ -564,6 +578,7 @@ async function tier2(client) {
   await blueprintActuatorChecks(client); // live confirm+apply+undo; restores the fixture
   await workOrderActuatorChecks(client); // live create+cancel round trip; restores the fixture
   await assignWorkDetailActuatorChecks(client); // live add+remove round trip; restores the fixture
+  await setUnitSkillsActuatorChecks(client);
 }
 
 // Call every tool in `names` once and return a { name -> payload } map. Used by
@@ -1004,6 +1019,108 @@ async function assignWorkDetailActuatorChecks(client) {
   }
 }
 
+async function setUnitSkillsActuatorChecks(client) {
+  console.log(
+    '\nset_unit_skills actuator surface (batch / exact apply+undo / at_least noop / validation)'
+  );
+  const found = (await callJson(client, 'find_unit', { query: 'a', source: 'live' })).data;
+  const unitId = found.matches?.[0]?.unit_id;
+  if (!isInt(unitId)) {
+    console.log('  â—‹ skipped (no matching citizen)');
+    return;
+  }
+  const citizen = (await callJson(client, 'citizen', { unit_id: unitId })).data;
+  const known = (citizen.skills ?? []).filter(
+    (skill) => isInt(skill.rating) && skill.rating >= 1 && skill.rating <= 20
+  );
+  if (!known.length) {
+    console.log('  â—‹ skipped (citizen has no present named skill to restore faithfully)');
+    return;
+  }
+
+  const first = known[0];
+  const firstToken = first.skill.toUpperCase().replaceAll(' ', '_');
+  const targetRating = first.rating === 20 ? 19 : first.rating + 1;
+  const skills = [{ skill: firstToken, level: SKILL_LEVEL_NAMES[targetRating] }];
+  if (known[1]) {
+    skills.push({
+      skill: known[1].skill.toUpperCase().replaceAll(' ', '_'),
+      level: SKILL_LEVEL_NAMES[known[1].rating],
+    });
+  }
+  const args = { unit_id: unitId, mode: 'exact', skills };
+
+  const duplicate = (
+    await callJson(client, 'set_unit_skills', {
+      unit_id: unitId,
+      mode: 'exact',
+      skills: [skills[0], skills[0]],
+    })
+  ).data;
+  if (duplicate.blocked?.some((reason) => reason.includes('duplicate')) && !duplicate.confirm_token)
+    ok('duplicate skill token blocks the whole batch without a token');
+  else fail(`duplicate skill was not blocked: ${JSON.stringify(duplicate).slice(0, 200)}`);
+
+  const unknown = (
+    await callJson(client, 'set_unit_skills', {
+      unit_id: unitId,
+      mode: 'exact',
+      skills: [{ skill: 'NOT_A_REAL_SKILL', level: 'Legendary' }],
+    })
+  ).data;
+  if (unknown.blocked?.some((reason) => reason.includes('unknown skill')) && !unknown.confirm_token)
+    ok('unknown skill token blocks without a token');
+  else fail(`unknown skill was not blocked: ${JSON.stringify(unknown).slice(0, 200)}`);
+
+  const atLeast = (
+    await callJson(client, 'set_unit_skills', {
+      unit_id: unitId,
+      mode: 'at_least',
+      skills: [{ skill: firstToken, level: 'Dabbling' }],
+    })
+  ).data;
+  if (atLeast.would_be_noop === true && atLeast.preview?.skills?.[0]?.would_change === false)
+    ok('at_least preserves a higher current rating and previews a no-op');
+  else fail(`at_least preview wrong: ${JSON.stringify(atLeast).slice(0, 200)}`);
+
+  const forward = await previewThenApply(client, 'set_unit_skills', args);
+  const before = forward.preview.preview?.skills?.find((row) => row.skill === firstToken)?.current;
+  if (
+    forward.preview.preview?.skills?.length === skills.length &&
+    before?.rating === first.rating &&
+    forward.preview.preview.skills.find((row) => row.skill === firstToken)?.result?.rating ===
+      targetRating
+  )
+    ok(`batch preview resolves ${skills.length} requested skill(s) and exact target`);
+  else fail(`batch preview wrong: ${JSON.stringify(forward.preview).slice(0, 240)}`);
+
+  const applied = forward.applied;
+  if (!applied || applied.applied !== true) {
+    fail(`skill batch did not apply: ${JSON.stringify(forward).slice(0, 240)}`);
+    return;
+  }
+  try {
+    const current = applied.readback?.skills?.find((row) => row.skill === firstToken);
+    if (
+      current?.rating === targetRating &&
+      current.experience === before.experience &&
+      applied.changes?.skills?.length === 1 &&
+      applied.undo?.faithful === true
+    )
+      ok(
+        'exact batch applied once; readback changed rating, preserved XP, and returned faithful undo'
+      );
+    else fail(`skill apply wrong: ${JSON.stringify(applied).slice(0, 240)}`);
+  } finally {
+    const undoArgs = applied.undo?.args;
+    const reversed = undoArgs && (await previewThenApply(client, 'set_unit_skills', undoArgs));
+    const restored = reversed?.applied?.readback?.skills?.find((row) => row.skill === firstToken);
+    if (restored?.rating === first.rating && restored.experience === before.experience)
+      ok('undo arguments restored original rating and XP');
+    else fail(`skill undo failed; fixture may be DIRTY: ${JSON.stringify(reversed).slice(0, 240)}`);
+  }
+}
+
 // --- blueprint library-reference surface (LIVE, dry-run only) ---------------
 // blueprint_apply's second source: a path/label from blueprint_library() instead
 // of an inline CSV (#88). Every check here is a no-token dry-run, so unlike
@@ -1112,6 +1229,7 @@ async function invariantsMode(client) {
   await blueprintActuatorChecks(client);
   await workOrderActuatorChecks(client);
   await assignWorkDetailActuatorChecks(client);
+  await setUnitSkillsActuatorChecks(client);
   await blueprintLibraryRefChecks(client);
 }
 

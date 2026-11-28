@@ -5,7 +5,7 @@ Fortress game as MCP tools that report facts and execute exactly what they are
 asked. Judgment (thresholds, triage, strategy and game knowledge) lives in the
 client, not here; see [Facts, not advice](#facts-not-advice). It is **read-only
 by default**. The mutating _actuators_ (`work_order_*`, `blueprint_*`,
-`assign_work_detail`, `squad_orders`, `civilian_alert`, `pull_lever`,
+`assign_work_detail`, `set_unit_skills`, `squad_orders`, `civilian_alert`, `pull_lever`,
 `game_save`) are gated behind `DFHACK_MCP_ACTUATORS`, and `dfhack_command_run`
 behind its own `DFHACK_MCP_COMMANDS`. Each is absent from the tool list unless
 its gate is set. The DFHack
@@ -286,7 +286,7 @@ ToolDef = { name, title, description, shape?, run }` (add `shape` for a tool
 ## Shared internals: actuator contract (`actuator.ts`)
 
 `defineActuator` encodes the preview/confirm/apply/undo loop (issue #8 §A0) once,
-so the actuator tools (`work_order_*`, `blueprint_*`, `assign_work_detail`,
+so the actuator tools (`work_order_*`, `blueprint_*`, `assign_work_detail`, `set_unit_skills`,
 `squad_orders`, `game_save`) only supply their version-fragile `plan()`/`apply()` bodies — see
 [Taking action](README.md#taking-action-actuators) in the README for the
 user-facing contract this implements. Spike #11 (issue #11) proved the loop is

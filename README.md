@@ -188,6 +188,8 @@ own reversal path.
 
 **Labor via work details**
 
+Skill rating is separate from work-detail membership. `set_unit_skills(unit_id, mode, skills)` changes several nominal ratings on one citizen in one confirmed batch. `exact` raises or lowers; `at_least` only raises below-target skills. Returned undo arguments restore prior ratings, but reversal is marked unfaithful when a skill was absent beforehand because Dabbling does not remove its record.
+
 - **`work_details()`** — _read-only, always available._ Every work detail (the game's labor groups): name, mode, the labor tokens it enables, and its assigned citizens (id-sorted, capped at 200 with the full `member_count`).
 - **`assign_work_detail(unit_id, detail, enabled)`** — add or remove one citizen to/from one detail. The preview reports `currently_member`, `resulting_members_count`, and `only_member`; an already-satisfied request previews as a no-op. Reversal: the same call with `enabled` inverted.
 

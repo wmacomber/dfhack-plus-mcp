@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ALL_TOOLS } from '../src/tools/registry.ts';
 import { normalizeAssignApply } from '../src/tools/workDetail.ts';
+import { SKILL_LEVELS } from '../src/tools/unitSkills.ts';
 
 const ID_OR_CURSOR = /(^|_)ids?$|_after$|^since$/;
 
@@ -80,4 +81,36 @@ test('assign_work_detail apply: populated labor maps pass through untouched', ()
   });
   assert.deepEqual(r.undo.prior_labors, { MINE: false });
   assert.deepEqual(r.readback.unit_labors_now, { MINE: true });
+});
+
+test('set_unit_skills schema accepts a canonical batch and rejects malformed targets', () => {
+  const tool = ALL_TOOLS.find((t) => t.name === 'set_unit_skills');
+  assert.equal(tool.shape.unit_id.safeParse('42').data, 42);
+  assert.equal(tool.shape.mode.safeParse('exact').success, true);
+  assert.equal(tool.shape.mode.safeParse('at_least').success, true);
+  assert.equal(tool.shape.mode.safeParse('add').success, false);
+  assert.equal(
+    tool.shape.skills.safeParse([
+      { skill: 'MASONRY', level: 'Legendary' },
+      { skill: 'CARVE_STONE', level: 'Legendary5' },
+    ]).success,
+    true
+  );
+  assert.equal(tool.shape.skills.safeParse([]).success, false);
+  assert.equal(
+    tool.shape.skills.safeParse([{ skill: 'masonry', level: 'Legendary' }]).success,
+    false
+  );
+  assert.equal(
+    tool.shape.skills.safeParse([{ skill: 'MASONRY', level: 'Mythical' }]).success,
+    false
+  );
+  assert.deepEqual(SKILL_LEVELS.slice(15), [
+    'Legendary',
+    'Legendary1',
+    'Legendary2',
+    'Legendary3',
+    'Legendary4',
+    'Legendary5',
+  ]);
 });
