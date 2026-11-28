@@ -261,6 +261,16 @@ copy of it to drift. The same goes for game knowledge: picking which strategy
 text or wiki excerpt applies is curation, so the server ships none. Clients bring
 their own.
 
+## Lua references for UX work
+
+- For live game state, menus, or viewscreens, use the documentation for the
+  installed DFHack version. Check the `dfhack.gui` API and the `gui` and
+  `gui.widgets` modules. [DFHack Lua API](https://docs.dfhack.org/en/stable/docs/dev/Lua%20API.html)
+- For Dwarf Fortress's built-in modding Lua, see the wiki's reference for
+  engine-provided functions, raw registration, and world-generation hooks.
+  Check availability in the target runtime before using a wiki example in a
+  DFHack query. [Dwarf Fortress Wiki: Lua functions](https://dwarffortresswiki.org/index.php/Lua_functions)
+
 ## Adding a tool
 
 Follow the existing split:

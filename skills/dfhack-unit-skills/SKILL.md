@@ -1,6 +1,6 @@
 ---
 name: dfhack-unit-skills
-description: Inspect, compare, rank, or change Dwarf Fortress citizen skill ratings and experience. Use for Game Master requests such as making all dwarves Legendary miners or raising every citizen to at least Proficient swimming.
+description: Identify and discuss Dwarf Fortress skills and their tokens. Inspect, compare, rank, or change citizen skill ratings and experience. Use for Game Master requests such as making all dwarves Legendary miners or raising every citizen to at least Proficient swimming.
 ---
 
 # Citizen skill management
@@ -31,7 +31,9 @@ To undo at the player's request, call `undo.tool` with the complete `undo.args`,
 
 ## Skill names and levels
 
-Use uppercase `df.job_skill` tokens such as `MINING`, `SWIMMING`, and `CARPENTRY`. A profession name or display caption can differ from its token. If uncertain, use enum lookup in `dfhack-lua-fundamentals` or ask for clarification.
+Read [the skill token reference](references/skill_tokens.md) when discussing which skills exist or mapping a player’s wording to a skill for a read or write. Match against both the skill name and description. For example, Cooking uses `COOK`, and Engraving uses `ENGRAVE_STONE`.
+
+Use uppercase `df.job_skill` tokens in tool calls. If a token is missing from the reference or DFHack rejects it, use the live enum lookup in `dfhack-lua-fundamentals` when available. The live enum takes precedence. If multiple skills still match the player’s wording, ask which they mean. If a token remains unverified, say so.
 
 | Ratings | Actuator level strings in ascending order                                         |
 | ------- | --------------------------------------------------------------------------------- |

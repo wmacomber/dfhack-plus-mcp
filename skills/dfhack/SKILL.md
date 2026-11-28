@@ -8,7 +8,7 @@ description: >
 ## Workflow
 
 1. Discover tools and schemas on `dfhack-plus-mcp`. In Bionic, pass the server name as `mcp_name`. Load skills through the client's skill reader.
-2. Load `dfhack-unit-skills` for proficiency. Load `dfhack-units` for citizen identity, population, or attributes. Load `dfhack-lua-fundamentals` when the task needs Lua.
+2. Load `dfhack-unit-skills` for skill names, tokens, or proficiency. Load `dfhack-units` for citizen identity, population, or attributes. Load `dfhack-lua-fundamentals` when the task needs Lua.
 3. Use `find_unit` and `set_unit_skills` for a named dwarf. Use `set_citizen_skills` for multiple citizens. For the whole fort, pass `target: {kind: "all_citizens"}`. For a selected group, resolve IDs with `list_citizens` or `find_unit`.
 4. Keep questions read-only. For requested changes, review the actuator preview, respect client approval prompts, and confirm the same target and arguments with its token. Verify the result before reporting success.
 

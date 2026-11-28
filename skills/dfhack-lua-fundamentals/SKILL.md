@@ -94,3 +94,5 @@ Report final results only after completing execution and verification, or exhaus
 - If the client supports loading additional skills, use the relevant one. Otherwise use the documented primitives already available; never fabricate skill-loading tools.
 
 [DFHack Lua API](https://docs.dfhack.org/en/stable/docs/dev/Lua%20API.html) · [dfhack-plus-mcp](https://github.com/wmacomber/dfhack-plus-mcp)
+
+For Dwarf Fortress's built-in modding Lua, including raw registration and world-generation hooks, see the wiki. Check function availability in the installed DFHack version before using an example in `run_lua`. [Dwarf Fortress Wiki: Lua functions](https://dwarffortresswiki.org/index.php/Lua_functions)
